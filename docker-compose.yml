@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: evos_db
+    restart: always
+    environment:
+      POSTGRES_USER: evos_user
+      POSTGRES_PASSWORD: evos_password
+      POSTGRES_DB: evos_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - evos_network
+
+  # Backend (FastAPI)
+  backend:
+    build: ./backend
+    container_name: evos_backend
+    restart: always
+    environment:
+      DATABASE_URL: postgresql://evos_user:evos_password@postgres:5432/evos_db
+      SECRET_KEY: ${SECRET_KEY}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_WEBAPP_URL: ${TELEGRAM_WEBAPP_URL}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+    volumes:
+      - ./backend:/app
+    command: uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - evos_network
+
+  # Telegram Bot
+  bot:
+    build: ./bot
+    container_name: evos_bot
+    restart: always
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      API_URL: http://backend:8000
+      WEBAPP_URL: ${WEBAPP_URL}
+    depends_on:
+      - backend
+    volumes:
+      - ./bot:/app
+    command: python main.py
+    networks:
+      - evos_network
+
+  # Frontend (React)
+  frontend:
+    build: ./frontend
+    container_name: evos_frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_API_URL: http://localhost:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    command: npm start
+    networks:
+      - evos_network
+
+  # Admin Panel
+  admin:
+    build: ./admin
+    container_name: evos_admin
+    restart: always
+    ports:
+      - "3001:3000"
+    environment:
+      REACT_APP_API_URL: http://localhost:8000
+    volumes:
+      - ./admin:/app
+      - /app/node_modules
+    command: npm start
+    networks:
+      - evos_network
+
+volumes:
+  postgres_data:
+
+networks:
+  evos_network:
+    driver: bridge
